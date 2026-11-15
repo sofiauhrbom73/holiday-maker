@@ -19,6 +19,7 @@ public class SearchTests : DatabaseTest
         string output = await App.RunAsync(Search(start, end));
         if (available) Assert.Contains("Room ID 1:", output);
         else Assert.DoesNotContain("Room ID 1:", output);
+        if (start == "2026-12-09") Assert.DoesNotContain("Room ID 4:", output);
         if (start == "2026-12-10") Assert.Contains("Room ID 2:", output);
     }
 

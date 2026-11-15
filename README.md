@@ -100,6 +100,8 @@ You must do the following, and may do so together in a small group:
 
 See [HolidayMakerRun.md](./docs/HolidayMakerRun.md) for database setup, connection
 details and instructions for running the application.
+MySQL is required, but Docker is optional. [Docker.md](./docs/Docker.md) is a
+learning guide for running MySQL in a container.
 
 ## Testing
 

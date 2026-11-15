@@ -7,36 +7,35 @@ internal static class Program
 {
     private static readonly DateOnly FirstBookableDate = new(2026, 12, 1);
     private static readonly DateOnly LastCheckoutDate = new(2027, 1, 1);
+    private const string TestDatabase = "holiday_maker_test";
 
     private static async Task<int> Main(string[] args)
     {
         string? database = null;
         if (args.Length > 0)
         {
-            if (args.Length != 1)
+            if (args.Length != 1 || !string.Equals(args[0], "test", StringComparison.OrdinalIgnoreCase))
             {
-                Console.WriteLine("Usage: dotnet run -- [dev|test|prod]");
+                Console.WriteLine("Usage: dotnet run -- [test]");
                 return 1;
             }
-
-            database = args[0].ToLowerInvariant() switch
-            {
-                "dev" => "holiday_maker_dev",
-                "test" => "holiday_maker_test",
-                "prod" => "holiday_maker1",
-                _ => null
-            };
-            if (database is null)
-            {
-                Console.WriteLine("Unknown environment. Use dev, test, or prod.");
-                return 1;
-            }
+            database = TestDatabase;
         }
 
-        string? connectionString = Environment.GetEnvironmentVariable("HOLIDAY_MAKER_CONNECTION_STRING");
+        string connectionStringVariable = database is null
+            ? "HOLIDAY_MAKER_CONNECTION_STRING"
+            : "HOLIDAY_MAKER_TEST_CONNECTION_STRING";
+        string localFile = database is null ? ".env.local" : ".env.test.local";
+        string? connectionString = Environment.GetEnvironmentVariable(connectionStringVariable);
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            Console.WriteLine("Set the HOLIDAY_MAKER_CONNECTION_STRING environment variable first.");
+            connectionString = ReadLocalConnectionString(connectionStringVariable, localFile);
+        }
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            Console.WriteLine(database is null
+                ? "Set HOLIDAY_MAKER_CONNECTION_STRING or configure it in .env.local first."
+                : "Set HOLIDAY_MAKER_TEST_CONNECTION_STRING or configure it in .env.test.local first.");
             return 1;
         }
 
@@ -47,7 +46,7 @@ internal static class Program
         }
         catch (ArgumentException)
         {
-            Console.WriteLine("Invalid connection string. Check the format of HOLIDAY_MAKER_CONNECTION_STRING.");
+            Console.WriteLine($"Invalid connection string. Check the format of {connectionStringVariable}.");
             return 1;
         }
 
@@ -58,12 +57,17 @@ internal static class Program
 
         if (string.IsNullOrWhiteSpace(builder.Database))
         {
-            Console.WriteLine("Specify a database in the connection string or select dev, test, or prod.");
+            Console.WriteLine("Specify a database in the connection string.");
             return 1;
         }
 
         try
         {
+            if (database is not null)
+            {
+                await ResetTestDatabaseAsync(builder);
+            }
+
             Console.WriteLine($"Connecting to database: {builder.Database}");
             await using var connection = new MySqlConnection(builder.ConnectionString);
             try
@@ -107,6 +111,53 @@ internal static class Program
         }
     }
 
+    private static async Task ResetTestDatabaseAsync(MySqlConnectionStringBuilder builder)
+    {
+        string databaseName = builder.Database.Replace("`", "``");
+        var serverBuilder = new MySqlConnectionStringBuilder(builder.ConnectionString)
+        {
+            Database = ""
+        };
+        await using var serverConnection = new MySqlConnection(serverBuilder.ConnectionString);
+        await serverConnection.OpenAsync();
+        Console.WriteLine(
+            $"Resetting test database {builder.Database} on {builder.Server}:{builder.Port}; " +
+            "all existing data will be deleted.");
+
+        await using (var dropDatabase = new MySqlCommand(
+            $"DROP DATABASE IF EXISTS `{databaseName}`;",
+            serverConnection))
+        {
+            await dropDatabase.ExecuteNonQueryAsync();
+        }
+
+        await using var createDatabase = new MySqlCommand(
+            $"CREATE DATABASE `{databaseName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;",
+            serverConnection);
+        await createDatabase.ExecuteNonQueryAsync();
+    }
+
+    // Reads a connection string from a Git-ignored local env file. The environment variable takes precedence.
+    private static string? ReadLocalConnectionString(string key, string fileName)
+    {
+        key += "=";
+        string path = Path.Combine(Directory.GetCurrentDirectory(), fileName);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        foreach (string line in File.ReadLines(path))
+        {
+            string trimmed = line.Trim();
+            if (trimmed.StartsWith(key, StringComparison.Ordinal))
+            {
+                return trimmed[key.Length..].Trim().Trim('"');
+            }
+        }
+        return null;
+    }
+
     private static async Task RunMenuAsync(MySqlConnection connection)
     {
         // The selected customer is kept only for this application session.
@@ -124,16 +175,19 @@ internal static class Program
             Console.WriteLine("1. Select an existing customer");
             Console.WriteLine("2. Register a customer");
             Console.WriteLine("3. Search available rooms and book");
-            Console.WriteLine("4. View selected customer's bookings");
-            Console.WriteLine("5. Change guests in a booking");
-            Console.WriteLine("6. Cancel a booking");
+            Console.WriteLine("4. List selected customer's bookings");
+            Console.WriteLine("5. Change guests in selected customer's booking");
+            Console.WriteLine("6. Cancel selected customer's booking");
             Console.WriteLine("0. Exit");
 
             switch (ReadMenuChoice())
             {
                 case 1:
                     (selectedCustomerId, selectedCustomerName) =
-                        await SelectCustomerAsync(connection);
+                        await SelectCustomerAsync(
+                            connection,
+                            selectedCustomerId,
+                            selectedCustomerName);
                     break;
                 case 2:
                     (selectedCustomerId, selectedCustomerName) =
@@ -170,6 +224,7 @@ internal static class Program
                 case 5:
                     if (selectedCustomerId.HasValue)
                     {
+                        await ShowBookingsAsync(connection, selectedCustomerId.Value);
                         await ChangeBookingGuestsAsync(connection, selectedCustomerId.Value);
                     }
                     else
@@ -181,6 +236,7 @@ internal static class Program
                 case 6:
                     if (selectedCustomerId.HasValue)
                     {
+                        await ShowBookingsAsync(connection, selectedCustomerId.Value);
                         await CancelBookingAsync(connection, selectedCustomerId.Value);
                     }
                     else
@@ -209,7 +265,10 @@ internal static class Program
         }
     }
 
-    private static async Task<(int? Id, string? Name)> SelectCustomerAsync(MySqlConnection connection)
+    private static async Task<(int? Id, string? Name)> SelectCustomerAsync(
+        MySqlConnection connection,
+        int? currentCustomerId,
+        string? currentCustomerName)
     {
         await using var command = new MySqlCommand(
             "SELECT customer_id, name, email FROM customer ORDER BY name, customer_id;",
@@ -235,7 +294,13 @@ internal static class Program
             Console.WriteLine($"{customer.Id}. {customer.Name} ({customer.Email})");
         }
 
-        int id = ReadPositiveInt("Enter the customer ID: ");
+        int id = ReadPositiveInt("Enter the customer ID, or 0 to return: ", allowZero: true);
+        if (id == 0)
+        {
+            Console.WriteLine("Customer selection cancelled.");
+            return (currentCustomerId, currentCustomerName);
+        }
+
         var selected = customers.FirstOrDefault(customer => customer.Id == id);
         if (selected.Id == 0)
         {

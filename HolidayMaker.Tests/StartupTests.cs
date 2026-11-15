@@ -6,8 +6,9 @@ namespace HolidayMaker.Tests;
 public class StartupTests
 {
     [Theory]
-    [InlineData("", "Set the HOLIDAY_MAKER_CONNECTION_STRING environment variable first.")]
-    [InlineData("unknown", "Unknown environment. Use dev, test, or prod.")]
+    [InlineData("", "Set HOLIDAY_MAKER_CONNECTION_STRING or configure it in .env.local first.")]
+    [InlineData("test", "Set HOLIDAY_MAKER_TEST_CONNECTION_STRING or configure it in .env.test.local first.")]
+    [InlineData("unknown", "Usage: dotnet run -- [test]")]
     public async Task InvalidStartupConfigurationIsReported(string argument, string expected)
     {
         string directory = AppContext.BaseDirectory;
@@ -15,7 +16,8 @@ public class StartupTests
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false
+            UseShellExecute = false,
+            WorkingDirectory = AppContext.BaseDirectory
         };
         foreach (string arg in new[] { "exec", "--runtimeconfig",
                      Path.Combine(directory, "HolidayMaker.Tests.runtimeconfig.json"), "--depsfile",
@@ -25,6 +27,7 @@ public class StartupTests
         }
         if (argument.Length > 0) start.ArgumentList.Add(argument);
         start.Environment.Remove("HOLIDAY_MAKER_CONNECTION_STRING");
+        start.Environment.Remove("HOLIDAY_MAKER_TEST_CONNECTION_STRING");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the application.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);

@@ -73,6 +73,9 @@ public class BookingTests : DatabaseTest
         Assert.Contains("Guest count updated.", output);
         Assert.Contains("The room holds at most 2 guests. The booking was not changed.", output);
         Assert.Contains("2026-12-01 to 2026-12-05; 1 guests; total 3800.00", output);
+        int bookingIndex = output.IndexOf("Booking 2:", StringComparison.Ordinal);
+        int updatePromptIndex = output.IndexOf("Booking number to update:", StringComparison.Ordinal);
+        Assert.True(bookingIndex >= 0 && bookingIndex < updatePromptIndex);
         Assert.Equal(1, await ScalarAsync("SELECT guests FROM booking WHERE booking_id = 2;"));
     }
 
@@ -90,7 +93,11 @@ public class BookingTests : DatabaseTest
     {
         string output = await App.RunAsync("1\n1\n6\n1\ny\n4\n3\nMiami\n2026-12-10\n2026-12-13\n1\nn\nn\n\n\n1\n0\n0\n");
         Assert.Contains("Booking cancelled.", output);
-        Assert.DoesNotContain("Booking 1: Seaside Hotel", output);
+        int bookingIndex = output.IndexOf("Booking 1: Seaside Hotel", StringComparison.Ordinal);
+        int cancelPromptIndex = output.IndexOf("Booking number to cancel:", StringComparison.Ordinal);
+        Assert.True(bookingIndex >= 0 && bookingIndex < cancelPromptIndex);
+        int cancelledIndex = output.IndexOf("Booking cancelled.", StringComparison.Ordinal);
+        Assert.DoesNotContain("Booking 1: Seaside Hotel", output.Substring(cancelledIndex));
         Assert.Contains("Room ID 1:", output);
         Assert.Equal(0, await ScalarAsync("SELECT COUNT(*) FROM booking WHERE booking_id = 1;"));
     }

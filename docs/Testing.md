@@ -9,7 +9,8 @@ afterward. The tests do not use or reset your existing application databases.
 
 Use a **dedicated test MySQL server/account** with permission to create and drop
 databases, create tables, and query `information_schema`. Do not use a
-production account. In PowerShell, set the connection string without saving it
+production account. See [Docker.md](./Docker.md) if you use Docker for MySQL.
+In PowerShell, set the connection string without saving it
 in a file or shell history:
 
 ```powershell
@@ -35,7 +36,11 @@ Then run the tests whenever needed:
 bash run-tests.sh
 ```
 
-The script loads `.env.test.local` without executing it. An already-exported
+The script loads `.env.test.local` without executing it. The console app also
+uses this file when started with `dotnet run -- test`, so manual testing can
+target the separate MySQL test server. Each such app run drops and recreates
+`holiday_maker_test`; automated tests instead create temporary databases. An
+already-exported
 `HOLIDAY_MAKER_TEST_CONNECTION_STRING` takes precedence; if neither is set, the
 script prompts without displaying the input. The local file is ignored by Git
 but stores the password as **plain text**, so keep it private and use only a

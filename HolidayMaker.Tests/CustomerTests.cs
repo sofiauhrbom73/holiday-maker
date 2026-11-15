@@ -6,6 +6,18 @@ namespace HolidayMaker.Tests;
 public class CustomerTests : DatabaseTest
 {
     [Fact]
+    public async Task CustomerSelectionCanReturnToMenuAndRegisterCustomer()
+    {
+        string output = await App.RunAsync(
+            "1\n0\n2\nTest Customer\n12345\nreturn-to-menu@example.com\n0\n");
+
+        Assert.Contains("Customer selection cancelled.", output);
+        Assert.Contains("Customer registered with ID", output);
+        Assert.Contains("Test Customer", output);
+        Assert.DoesNotContain("Enter a positive whole number.", output);
+    }
+
+    [Fact]
     public async Task RegistrationValidatesRequiredFieldsAndCustomerCanBeSelectedAfterRestart()
     {
         string output = await App.RunAsync(

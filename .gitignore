@@ -3,6 +3,7 @@
 /HolidayMaker.Tests/bin
 /HolidayMaker.Tests/obj
 /.env.test.local
+/.env.local
 /.vs
 /*.user
 /*.suo
