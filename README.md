@@ -96,6 +96,9 @@ You must do the following, and may do so together in a small group:
 - Choose appropriate data types and use relevant constraints, such as `NOT NULL`, `UNIQUE` and `CHECK`.
 - Avoid unnecessary duplication of stored data (normalise) and be able to explain how you have organised the information.
 
+For a reflection on the database design and SQL choices, see
+[DatabaseReflection.md](./docs/DatabaseReflection.md).
+
 ## Run the console application
 
 See [HolidayMakerRun.md](./docs/HolidayMakerRun.md) for database setup, connection
